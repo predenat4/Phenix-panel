@@ -1,0 +1,67 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ServerStatus {
+  CREATED       // créé mais jamais démarré
+  STARTING
+  RUNNING
+  STOPPED
+  CRASHED
+  RECONNECTING
+}
+
+enum SourceType {
+  EDITOR // code tapé dans l'éditeur en ligne
+  UPLOAD // zip uploadé puis décompressé
+}
+
+enum ConnectMethod {
+  QR
+  PAIRING_CODE
+}
+
+model User {
+  id        String   @id @default(cuid())
+  email     String   @unique
+  password  String
+  createdAt DateTime @default(now())
+  servers   BotServer[]
+}
+
+model WorkerNode {
+  id          String   @id @default(cuid())
+  name        String
+  host        String   // ex: https://worker1.velmorth.internal
+  apiKey      String   // clé partagée panel <-> agent
+  maxServers  Int      @default(20)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  servers     BotServer[]
+}
+
+// Un "serveur" côté user = une instance de bot déployée sur un worker
+model BotServer {
+  id            String        @id @default(cuid())
+  name          String
+  ownerId       String
+  owner         User          @relation(fields: [ownerId], references: [id])
+  workerId      String?
+  worker        WorkerNode?   @relation(fields: [workerId], references: [id])
+  containerId   String?       // id du conteneur Docker côté agent
+  status        ServerStatus  @default(CREATED)
+  sourceType    SourceType    @default(EDITOR)
+  connectMethod ConnectMethod @default(QR)
+  phoneNumber   String?       // requis si PAIRING_CODE
+  entrypoint    String        @default("index.js")
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  // clés/valeurs détectées dans le fichier de config du bot (PHONE_NUMBER, BOT_NAME, ...)
+  configValues  Json          @default("{}")
+}
